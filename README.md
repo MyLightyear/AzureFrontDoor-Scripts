@@ -1,103 +1,72 @@
 # Azure Front Door Scripts
 
-Two PowerShell scripts for reviewing and managing Azure Front Door (Standard/Premium) configurations.
+PowerShell scripts for exporting, disabling and restoring Azure Front Door
+(Standard/Premium) configuration safely: export first, dry run, back up,
+confirm, change, verify, and roll back if needed.
+
+| Script | Changes Azure? | Purpose |
+| --- | --- | --- |
+| `Export-AzureFrontDoorConfig.ps1` | No | Exports a profile's full configuration to JSON |
+| `Disable-AzureFrontDoorEndpoints.ps1` | Yes | Backs up and disables selected endpoints |
+| `Restore-AzureFrontDoorEndpoints.ps1` | Yes | Restores endpoint states from a backup |
 
 ## Before you start
 
-- Install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell).
-- Sign in:
+- Install [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) and
+  [PowerShell 7](https://learn.microsoft.com/powershell/scripting/install/installing-powershell),
+  or use PowerShell in [Azure Cloud Shell](https://learn.microsoft.com/azure/cloud-shell/overview),
+  which has both.
+- Sign in with `az login`.
+- Your account needs read access to the profile for the export, and write access
+  (for example CDN Profile Contributor) to disable or restore endpoints.
 
-  ```powershell
-  az login
-  ```
+All values are passed as parameters. You don't edit the scripts, and they never
+take credentials or secrets. Run `Get-Help ./<script>.ps1 -Full` for details.
 
-- Make sure your Azure account has access to the subscription and resource group you will use.
-- Run the scripts from the repository directory.
-
-## Configure the scripts
-
-Both scripts use values near the top of the file.
-
-Set:
-
-- `SubscriptionId`
-- `ResourceGroup`
-- `ProfileName`
-
-Do not enter credentials or secrets in these files.
-
----
-
-## Export a Front Door configuration
-
-`Export-AzureFrontDoorConfig.ps1` queries Azure and writes the results to JSON files. It does not change any Azure resources.
-
-Run it with:
+## 1. Export the configuration
 
 ```powershell
-pwsh ./Export-AzureFrontDoorConfig.ps1
+./Export-AzureFrontDoorConfig.ps1 -SubscriptionId <id> -ResourceGroup <rg> -ProfileName <profile>
 ```
 
-The files are saved under `AFD-Config-Export` in the current directory. The export includes:
+Writes to `AFD-Config-Export-<profile>-<timestamp>` in the current directory, or
+to `-OutputPath`. The export covers the profile, endpoints, origin groups and
+origins, rule sets and rules, routes, custom domains, security policies, and the
+WAF policies those security policies reference. `00-Manifest.json` lists every file.
 
-- Front Door profile
-- Endpoints
-- Origin groups and origins
-- Rule sets and rules
-- Routes
-- Custom domains
-- Security policies
+Any failed query stops the export, so if it says it completed, nothing is missing.
 
-The output can include subscription information, resource names, host names, custom domains, origin addresses, and route settings. Keep the export files in a secure location and remove copies when they are no longer needed.
+The export contains resource names, host names, custom domains and origin
+addresses. Store it securely and delete copies you no longer need.
 
----
-
-## Disable endpoints
-
-`Disable-AzureFrontDoorEndpoints.ps1` can back up and disable one or more endpoints in a Front Door profile.
-
-Before running it, edit the configuration section:
+## 2. Dry run the disable
 
 ```powershell
-$SubscriptionId = "SUBSCRIPTION-ID"
-$ResourceGroup = "RESOURCE GROUP NAME"
-$ProfileName = "Azure Front Door Profile Name"
-
-$EndpointNames = @(
-    "endpoint-01-example"
-    "endpoint-02-example"
-)
+./Disable-AzureFrontDoorEndpoints.ps1 -SubscriptionId <id> -ResourceGroup <rg> -ProfileName <profile> `
+    -EndpointName endpoint-01, endpoint-02 -WhatIf
 ```
 
-Replace the example endpoint names with the endpoint names you want to manage.
+`-WhatIf` checks the subscription, profile and every endpoint name, and writes the
+backup file, but changes nothing in Azure.
 
-### Check the planned changes
+## 3. Disable the endpoints
 
-Keep `$DryRun` set to `$true` for a non-destructive run:
+Run the same command without `-WhatIf`. The script shows the selected endpoints,
+writes `AFD-Endpoint-Backup-<timestamp>.json`, asks you to type `DISABLE`, disables
+each endpoint that isn't already disabled, then reports the resulting state.
+
+Disabling an endpoint stops it serving traffic, including custom domains on its
+routes. Changes can take several minutes to propagate.
+
+Use `-Force` to skip the typed confirmation in automation, and `-BackupPath` to
+choose where the backup goes.
+
+## 4. Roll back if needed
 
 ```powershell
-$DryRun = $true
+./Restore-AzureFrontDoorEndpoints.ps1 -BackupFile ./AFD-Endpoint-Backup-<timestamp>.json -WhatIf
+./Restore-AzureFrontDoorEndpoints.ps1 -BackupFile ./AFD-Endpoint-Backup-<timestamp>.json
 ```
 
-Then run:
-
-```powershell
-pwsh ./Disable-AzureFrontDoorEndpoints.ps1
-```
-
-This verifies the profile and endpoint names and creates a backup of the selected endpoints' current states. It does not disable anything.
-
-### Disable the endpoints
-
-After confirming that the selected endpoint names are correct:
-
-1. Set `$DryRun = $false`.
-2. Run the script.
-3. Review the selected endpoints.
-4. Type `DISABLE` at the confirmation prompt.
-
-The script disables each selected endpoint that is not already disabled, then checks and prints the resulting enabled state.
-
-The backup is saved in the current directory as `AFD-Endpoint-Backup-<timestamp>.json`.
-
-These scripts can also be used with the Azure CLI from the portal, if you don't have the local tools installed.
+The backup records the subscription, resource group and profile, so the restore
+needs only the file. Endpoints already in their backed-up state are left alone.
