@@ -99,3 +99,5 @@ After confirming that the selected endpoint names are correct:
 The script disables each selected endpoint that is not already disabled, then checks and prints the resulting enabled state.
 
 The backup is saved in the current directory as `AFD-Endpoint-Backup-<timestamp>.json`.
+
+These scripts can also be used with the Azure CLI from the portal, if you don't have the local tools installed.
