@@ -70,3 +70,5 @@ choose where the backup goes.
 
 The backup records the subscription, resource group and profile, so the restore
 needs only the file. Endpoints already in their backed-up state are left alone.
+
+This can also be ran directly using the Azure CLI in PowerShell mode, but be sure to Download any backups or exports before ending your session.
